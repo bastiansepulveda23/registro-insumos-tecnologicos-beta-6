@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Planilla de Registro ABG</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b4f6c">
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+:root{--c:#0b4f6c;--f:#f4f6f8}
+body{margin:0;font-family:Arial;background:var(--f)}
+header{background:var(--c);color:#fff;display:flex;align-items:center;gap:10px;padding:10px}
+header img{height:40px}
+section{background:#fff;margin:10px;padding:15px;border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.1)}
+input,button{width:100%;padding:8px;margin-top:6px}
+button{background:var(--c);color:#fff;border:none;border-radius:5px}
+.admin{display:none}
+.badge{background:#c0392b;color:#fff;text-align:center;padding:6px;border-radius:6px;margin-bottom:10px}
+#qr-reader{display:none;margin-top:10px}
+</style>
+</head>
+
+<body>
+
+<header>
+  <img src="logo.png">
+  <h2>Planilla de Registro ABG</h2>
+</header>
+
+<section id="loginBox">
+<h3>Ingreso</h3>
+<input id="user" placeholder="Correo institucional">
+<input id="pass" type="password" placeholder="Contraseña">
+
+<label style="display:flex;gap:6px;align-items:center">
+<input type="checkbox" id="remember"> Recordar este usuario
+</label>
+
+<button onclick="login()">Ingresar</button>
+</section>
+
+<section id="prestamo" style="display:none">
+<h3>Registro de Préstamo</h3>
+
+<input id="alumno" placeholder="Alumno (QR)">
+<button onclick="scanQR('alumno')">Escanear QR Alumno</button>
+
+<input id="curso" placeholder="Curso">
+<input id="docente" placeholder="Docente responsable">
+
+<input id="equipo" placeholder="Equipo (QR)">
+<button onclick="scanQR('equipo')">Escanear QR Equipo</button>
+
+<div id="qr-reader"></div>
+
+<button onclick="registrar()">Registrar préstamo</button>
+<button onclick="logout()">Cerrar sesión</button>
+</section>
+
+<section id="admin" class="admin">
+<div class="badge">MODO ADMINISTRADOR</div>
+
+<h3>Crear docente</h3>
+<input id="newUser" placeholder="Correo docente">
+<input id="newPass" type="password" placeholder="Contraseña">
+<button onclick="crearDocente()">Crear</button>
+
+<h3>Cambiar contraseña</h3>
+<input id="changeEmail" placeholder="Correo usuario">
+<input id="changePass" type="password" placeholder="Nueva contraseña">
+<button onclick="cambiarPass()">Cambiar contraseña</button>
+</section>
+
+<!-- 🔥 FIREBASE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  setPersistence,
+  browserLocalPersistence,
+  signOut,
+  updatePassword
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  addDoc,
+  collection,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAM770QtBT3E3CG6T35Vg3KrNSVMnWGvIQ",
+  authDomain: "planilla-insumos-tecnologicos.firebaseapp.com",
+  projectId: "planilla-insumos-tecnologicos",
+  storageBucket: "planilla-insumos-tecnologicos.firebasestorage.app",
+  messagingSenderId: "1084849476626",
+  appId: "1:1084849476626:web:02c214da30d04c15c6f4cb"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+setPersistence(auth, browserLocalPersistence);
+
+// recordar usuario
+window.addEventListener("load",()=>{
+ const saved=localStorage.getItem("abg_user");
+ if(saved){user.value=saved;remember.checked=true}
+});
+
+window.login = async ()=>{
+ try{
+  const cred=await signInWithEmailAndPassword(auth,user.value,pass.value);
+
+  if(remember.checked) localStorage.setItem("abg_user",user.value);
+  else localStorage.removeItem("abg_user");
+
+  loginBox.style.display="none";
+  prestamo.style.display="block";
+
+  const snap=await getDoc(doc(db,"usuarios",cred.user.uid));
+  if(snap.exists() && snap.data().rol==="admin") admin.style.display="block";
+
+ }catch{alert("Credenciales incorrectas")}
+};
+
+window.logout = async ()=>{
+ await signOut(auth);
+ location.reload();
+};
+
+window.crearDocente = async ()=>{
+ try{
+  const cred=await createUserWithEmailAndPassword(auth,newUser.value,newPass.value);
+  await setDoc(doc(db,"usuarios",cred.user.uid),{
+    email:newUser.value,
+    rol:"docente"
+  });
+  alert("Docente creado");
+ }catch{alert("Error al crear docente")}
+};
+
+window.cambiarPass = async ()=>{
+ alert("El usuario debe iniciar sesión para cambiar su contraseña por seguridad");
+};
+
+window.registrar = async ()=>{
+ await addDoc(collection(db,"prestamos"),{
+  alumno:alumno.value,
+  curso:curso.value,
+  docente:docente.value,
+  equipo:equipo.value,
+  fecha:serverTimestamp()
+ });
+ alumno.value=curso.value=docente.value=equipo.value="";
+ alert("Préstamo registrado");
+};
+</script>
+
+<script>
+let scanner;
+function scanQR(id){
+ const box=document.getElementById("qr-reader");
+ box.style.display="block";
+ scanner=new Html5Qrcode("qr-reader");
+ scanner.start({facingMode:"environment"},{fps:10,qrbox:250},txt=>{
+  document.getElementById(id).value=txt;
+  scanner.stop();
+  box.style.display="none";
+ });
+}
+</script>
+
+</body>
+</html>
