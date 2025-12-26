@@ -66,12 +66,7 @@ button{background:var(--c);color:#fff;border:none;border-radius:5px}
 <h3>Crear docente</h3>
 <input id="newUser" placeholder="Correo docente">
 <input id="newPass" type="password" placeholder="Contraseña">
-<button onclick="crearDocente()">Crear</button>
-
-<h3>Cambiar contraseña</h3>
-<input id="changeEmail" placeholder="Correo usuario">
-<input id="changePass" type="password" placeholder="Nueva contraseña">
-<button onclick="cambiarPass()">Cambiar contraseña</button>
+<button onclick="crearDocente()">Crear docente</button>
 </section>
 
 <!-- 🔥 FIREBASE -->
@@ -83,8 +78,7 @@ import {
   createUserWithEmailAndPassword,
   setPersistence,
   browserLocalPersistence,
-  signOut,
-  updatePassword
+  signOut
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
 
 import {
@@ -110,6 +104,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+// sesión persistente
 setPersistence(auth, browserLocalPersistence);
 
 // recordar usuario
@@ -120,7 +115,7 @@ window.addEventListener("load",()=>{
 
 window.login = async ()=>{
  try{
-  const cred=await signInWithEmailAndPassword(auth,user.value,pass.value);
+  const cred = await signInWithEmailAndPassword(auth,user.value,pass.value);
 
   if(remember.checked) localStorage.setItem("abg_user",user.value);
   else localStorage.removeItem("abg_user");
@@ -128,10 +123,35 @@ window.login = async ()=>{
   loginBox.style.display="none";
   prestamo.style.display="block";
 
-  const snap=await getDoc(doc(db,"usuarios",cred.user.uid));
-  if(snap.exists() && snap.data().rol==="admin") admin.style.display="block";
+  const userRef = doc(db,"usuarios",cred.user.uid);
+  const snap = await getDoc(userRef);
 
- }catch{alert("Credenciales incorrectas")}
+  let rolFinal = "docente";
+
+  // 🔐 ADMIN AUTOMÁTICO POR DOMINIO
+  if(cred.user.email.endsWith("@blestgana.cl")){
+    rolFinal = "admin";
+  }
+
+  // crear usuario si no existe
+  if(!snap.exists()){
+    await setDoc(userRef,{
+      email:cred.user.email,
+      rol:rolFinal,
+      creado:serverTimestamp()
+    });
+  }else{
+    rolFinal = snap.data().rol;
+  }
+
+  if(rolFinal==="admin"){
+    admin.style.display="block";
+  }
+
+ }catch(e){
+  console.error(e);
+  alert("Error de acceso. Verifique usuario o permisos.");
+ }
 };
 
 window.logout = async ()=>{
@@ -141,17 +161,16 @@ window.logout = async ()=>{
 
 window.crearDocente = async ()=>{
  try{
-  const cred=await createUserWithEmailAndPassword(auth,newUser.value,newPass.value);
+  const cred = await createUserWithEmailAndPassword(auth,newUser.value,newPass.value);
   await setDoc(doc(db,"usuarios",cred.user.uid),{
     email:newUser.value,
-    rol:"docente"
+    rol:"docente",
+    creado:serverTimestamp()
   });
   alert("Docente creado");
- }catch{alert("Error al crear docente")}
-};
-
-window.cambiarPass = async ()=>{
- alert("El usuario debe iniciar sesión para cambiar su contraseña por seguridad");
+ }catch(e){
+  alert("Error al crear docente");
+ }
 };
 
 window.registrar = async ()=>{
